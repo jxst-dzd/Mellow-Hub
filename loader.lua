@@ -1,11 +1,12 @@
+-- c:\Users\djalil\Desktop\Mellow Studios\Mellow Hub\Loader\Loader.lua
 --[[
     ════════════════════════════════════════════════════════════════════════════
-    MELLOW HUB — OFFICIAL UNIVERSAL LOADER (v2.6)
+    MELLOW HUB — OFFICIAL UNIVERSAL LOADER (v3.0)
     ════════════════════════════════════════════════════════════════════════════
-    Gateway       : FlowAuth (Project ID: 7664)
+    Gateway       : FlowAuth (Project ID: 7664 — Linkvertise Gateway)
     Official Site : https://mellow-hub-official.vercel.app
     Discord       : https://dc.gg/getmellow
-    Supported     : Anime Adventures, Arise Crossover, Fisch, Murder Arena, Survive Your Ideas, Throw Food for Animals
+    Supported     : Anime Crusaders X, Anime Adventures, Arise Crossover, Break and Steal an Egg, Fisch, Murder Arena, Practical Basketball, Survive Your Ideas, Vox Seas, Throw Food for Animals
     ════════════════════════════════════════════════════════════════════════════
 --]]
 
@@ -21,16 +22,34 @@ end
 
 local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
-local LocalPlayer = Players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local genv = (typeof(getgenv) == "function" and getgenv()) or _G
 
 local CONFIG = {
-    ProjectHash   = "9bfa926772e8b1e2f31f67cd4dc4e7ab",
-    KeySavePath   = "MellowHub/Key.txt",
-    KeySystemRaw  = "https://mellow-hub-official.vercel.app/keysystem.lua",
-    KeySystemGit  = "https://raw.githubusercontent.com/jxst-dzd/Mellow-Hub/main/Key%20Systems/Key%20Systems.lua",
+    ProjectHash     = "9bfa926772e8b1e2f31f67cd4dc4e7ab",
+    KeySavePath     = "MellowHub/Key.txt",
+    KeySystemRaw    = "https://mellow-hub-official.vercel.app/keysystem.lua",
+    KeySystemGit    = "https://raw.githubusercontent.com/jxst-dzd/Mellow-Hub/main/Key%20Systems/Key%20Systems.lua",
     KeySystemGitAlt = "https://raw.githubusercontent.com/jxst-dzd/Mellow-Hub/refs/heads/main/Key%20Systems/Key%20Systems.lua",
-    IconAssetId   = "rbxassetid://96458918087663"
+    IconAssetId     = "rbxassetid://96458918087663"
 }
+
+local function SanitizeKey(raw)
+    if type(raw) ~= "string" then return "" end
+    local s = string.gsub(raw, "[\r\n\t]", " ")
+    local assigned = string.match(s, "script_key%s*=%s*[\"']([^\"'%s]+)[\"']")
+    if assigned and #assigned > 0 then
+        s = assigned
+    end
+    s = string.gsub(s, "[\"'`]+", "")
+    s = string.gsub(s, "^%s*(.-)%s*$", "%1")
+    local token = string.match(s, "([%w_%-%.]+)")
+    if token and #token >= 8 then
+        return token
+    end
+    return string.gsub(s, "%s+", "")
+end
 
 -- Notification helper
 local function Notify(title, text, duration)
@@ -50,7 +69,7 @@ local function OpenKeySystem()
     Notify("Mellow Hub", "Key required! Opening Key System...", 4)
 
     -- 1. Try official high-speed Vercel CDN (always fresh with cache buster)
-    local okVercel, _ = pcall(function()
+    local okVercel = pcall(function()
         local s = game:HttpGet(CONFIG.KeySystemRaw .. "?t=" .. tostring(os.time()))
         local fn, compileErr = loadstring(s)
         if fn then
@@ -61,25 +80,17 @@ local function OpenKeySystem()
     end)
     if okVercel then return end
 
-    -- 2. Try local file if available in executor (Potassium/offline dev)
+    -- 2. Try local file if available in executor (offline dev)
     if isfile and isfile("Mellow Hub/Key Systems/Key Systems.lua") then
-        local ok, _ = pcall(function()
+        local ok = pcall(function()
             local fn = loadfile("Mellow Hub/Key Systems/Key Systems.lua")
             if fn then fn() end
         end)
         if ok then return end
     end
 
-    if isfile and isfile("All Key Systems/Key Systems.lua") then
-        local ok, _ = pcall(function()
-            local fn = loadfile("All Key Systems/Key Systems.lua")
-            if fn then fn() end
-        end)
-        if ok then return end
-    end
-
     -- 3. GitHub raw fallback (main branch)
-    local okGit, _ = pcall(function()
+    local okGit = pcall(function()
         local s = game:HttpGet(CONFIG.KeySystemGit .. "?t=" .. tostring(os.time()))
         local fn, compileErr = loadstring(s)
         if fn then
@@ -93,7 +104,7 @@ local function OpenKeySystem()
     -- 4. GitHub raw fallback (refs/heads/main)
     pcall(function()
         local s = game:HttpGet(CONFIG.KeySystemGitAlt .. "?t=" .. tostring(os.time()))
-        local fn, compileErr = loadstring(s)
+        local fn = loadstring(s)
         if fn then fn() end
     end)
 end
@@ -101,34 +112,41 @@ end
 -- Helper to purge invalid or expired cached keys
 local function InvalidateKey()
     pcall(function()
-        if isfile and isfile(CONFIG.KeySavePath) then
+        if isfile and delfile and isfile(CONFIG.KeySavePath) then
             delfile(CONFIG.KeySavePath)
         end
     end)
-    getgenv().script_key = nil
+    genv.script_key = nil
+    genv.__MELLOW_ACTIVE_KEY = nil
     _G.script_key = nil
 end
 
--- Read cached key or environment key
-local currentKey = getgenv().script_key or _G.script_key or script_key
-if (not currentKey or #currentKey == 0) and isfile and isfile(CONFIG.KeySavePath) then
+-- Read active global key or cached key
+local currentKey = SanitizeKey(genv.script_key or _G.script_key or genv.__MELLOW_ACTIVE_KEY or (type(script_key) == "string" and script_key or ""))
+if #currentKey == 0 and isfile and readfile and isfile(CONFIG.KeySavePath) then
     pcall(function()
         local cached = readfile(CONFIG.KeySavePath)
-        if cached and #cached > 0 then
-            currentKey = string.gsub(cached, "%s+", "")
-        end
+        currentKey = SanitizeKey(cached)
     end)
 end
 
 -- If no key found at all, open Key System directly
-if not currentKey or #currentKey == 0 then
+if not currentKey or #currentKey < 8 then
     OpenKeySystem()
     return
 end
 
--- Propagate key to all global environments
-currentKey = string.gsub(currentKey, "%s+", "")
-getgenv().script_key = currentKey
+-- Persist & propagate active key before running any FlowAuth bootstrapper
+pcall(function()
+    if makefolder and isfolder and not isfolder("MellowHub") then
+        makefolder("MellowHub")
+    end
+    if writefile then
+        writefile(CONFIG.KeySavePath, currentKey)
+    end
+end)
+genv.script_key = currentKey
+genv.__MELLOW_ACTIVE_KEY = currentKey
 _G.script_key = currentKey
 
 -- Game mapping database (by PlaceId and GameId/UniverseId)
@@ -146,6 +164,25 @@ local GameLoadersByPlace = {
     [120219252362013] = { Name = "Throw Food for Animals", Loader = "https://flowauth.net/v1/loaders/f0d6865eec6ae57208bb9e00e494a1a4.lua", Local = "Mellow Hub/Games/Throw Food for Animals Game/Script/Main throw food for animals.lua" },
     [8304191830]      = { Name = "Anime Adventures (Lobby)", Loader = "https://flowauth.net/v1/loaders/086ef34d1ec461daffe4f496bb4c347c.lua", Local = "Mellow Hub/Games/Anime Adventure/Script/Main Anime Adventure.lua" },
     [14229839966]     = { Name = "Anime Adventures (Match)", Loader = "https://flowauth.net/v1/loaders/086ef34d1ec461daffe4f496bb4c347c.lua", Local = "Mellow Hub/Games/Anime Adventure/Script/Main Anime Adventure.lua" },
+    [114326934417838] = { Name = "Break and Steal an Egg", Loader = "https://flowauth.net/v1/loaders/08a356197fd2cd4fcbf1fff314011930.lua", Local = "Mellow Hub/Games/Break and Steal an Egg/Script/Break and Steal an Egg.lua" },
+    [107573139811370] = { Name = "Anime Crusaders X (Lobby)", Loader = "https://flowauth.net/v1/loaders/34b4fa93ce64194fa79d1631b465d296.lua", Local = "Mellow Hub/Games/Anime Crusaders X/Script/Main Anime Crusaders X.lua" },
+    [72115712027203]  = { Name = "Anime Crusaders X (Match)", Loader = "https://flowauth.net/v1/loaders/34b4fa93ce64194fa79d1631b465d296.lua", Local = "Mellow Hub/Games/Anime Crusaders X/Script/Main Anime Crusaders X.lua" },
+    [82961470083571]  = { Name = "Anime Crusaders X (Time Machine)", Loader = "https://flowauth.net/v1/loaders/34b4fa93ce64194fa79d1631b465d296.lua", Local = "Mellow Hub/Games/Anime Crusaders X/Script/Main Anime Crusaders X.lua" },
+    [85576197307056]  = { Name = "Practical Basketball (PlayNow)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [80681221431821]  = { Name = "Practical Basketball (Main)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [118669925076970] = { Name = "Practical Basketball (Park)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [115776365257536] = { Name = "Practical Basketball (Plaza)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [104645279125178] = { Name = "Practical Basketball (Rec)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [79672855812610]  = { Name = "Practical Basketball (Rec Queue)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [138505112166361] = { Name = "Practical Basketball (Blacktop)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [78438427735992]  = { Name = "Practical Basketball (Blacktop Matchmaking)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [113883239895081] = { Name = "Practical Basketball (League)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [119587547774646] = { Name = "Practical Basketball (Private Gym)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [133311125103681] = { Name = "Practical Basketball (Large Private Gym)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [137939444694121] = { Name = "Practical Basketball (Public Gym)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [137269396533485] = { Name = "Practical Basketball (Build Creator)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [106120159518740] = { Name = "Practical Basketball (Learn PB)", Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
+    [104067066727140] = { Name = "Vox Seas", Loader = "https://flowauth.net/v1/loaders/2fc5273ab6935565c4f573acbc8d23f5.lua", Local = "Mellow Hub/Games/Vox Seas/Script/Main Vox Seas.lua" },
 }
 
 local GameLoadersByUniverse = {
@@ -155,6 +192,9 @@ local GameLoadersByUniverse = {
     [10769671316] = GameLoadersByPlace[77900175935766],   -- Survive Your Ideas
     [10766972131] = GameLoadersByPlace[120219252362013],  -- Throw Food for Animals
     [3183403065]  = GameLoadersByPlace[8304191830],       -- Anime Adventures
+    [7660436108]  = GameLoadersByPlace[107573139811370],  -- Anime Crusaders X
+    [7529591378]  = GameLoadersByPlace[85576197307056],   -- Practical Basketball
+    [7174773198]  = GameLoadersByPlace[104067066727140],  -- Vox Seas
 }
 
 local target = GameLoadersByPlace[placeId] or GameLoadersByUniverse[gameId]
@@ -162,29 +202,44 @@ local target = GameLoadersByPlace[placeId] or GameLoadersByUniverse[gameId]
 local function isKeyError(err)
     if not err then return false end
     local errStr = string.lower(tostring(err))
-    return string.find(errStr, "premium")
-        or string.find(errStr, "invalid")
-        or string.find(errStr, "expired")
-        or string.find(errStr, "flowauth")
-        or string.find(errStr, "key")
-        or string.find(errStr, "hwid")
+    return string.find(errStr, "premium", 1, true) ~= nil
+        or string.find(errStr, "invalid", 1, true) ~= nil
+        or string.find(errStr, "key_invalid", 1, true) ~= nil
+        or string.find(errStr, "key_expired", 1, true) ~= nil
+        or string.find(errStr, "expired", 1, true) ~= nil
+        or string.find(errStr, "hwid", 1, true) ~= nil
+        or string.find(errStr, "unauthorized", 1, true) ~= nil
+        or string.find(errStr, "flowauth:", 1, true) ~= nil
+end
+
+local function RunFlowAuthLoader(url)
+    genv.script_key = currentKey
+    genv.__MELLOW_ACTIVE_KEY = currentKey
+    _G.script_key = currentKey
+
+    local s = game:HttpGet(url)
+    local fn, compileErr = loadstring(s)
+    if not fn then
+        error(compileErr or "Failed to compile loader")
+    end
+    local ret = fn(currentKey)
+    -- Restore active key immediately after FlowAuth bootstrapper wipes script_key
+    genv.script_key = currentKey
+    genv.__MELLOW_ACTIVE_KEY = currentKey
+    _G.script_key = currentKey
+    return ret
 end
 
 local function ExecuteScript()
     if target then
         Notify("Mellow Hub", "Loading " .. target.Name .. "...", 3)
-        
+
         -- 1. Game FlowAuth Protected Loader
-        local success, err = pcall(function()
-            local s = game:HttpGet(target.Loader)
-            local fn, compileErr = loadstring(s)
-            if fn then
-                fn()
-            else
-                error(compileErr or "Failed to compile game loader")
-            end
-        end)
-        
+        local success, err = false, "No dedicated loader URL"
+        if type(target.Loader) == "string" and #target.Loader > 0 then
+            success, err = pcall(RunFlowAuthLoader, target.Loader)
+        end
+
         -- 2. Project FlowAuth Loader fallback
         if not success then
             if isKeyError(err) then
@@ -193,47 +248,35 @@ local function ExecuteScript()
                 OpenKeySystem()
                 return
             end
-            
+
             warn("[Mellow Hub] Game loader failed, trying project loader: " .. tostring(err))
-            success, err = pcall(function()
-                local s = game:HttpGet("https://flowauth.net/v1/loaders/" .. CONFIG.ProjectHash .. ".lua")
-                local fn, compileErr = loadstring(s)
-                if fn then
-                    fn()
-                else
-                    error(compileErr or "Failed to compile project loader")
-                end
-            end)
+            success, err = pcall(RunFlowAuthLoader, "https://flowauth.net/v1/loaders/" .. CONFIG.ProjectHash .. ".lua")
         end
 
         -- 3. Local Script Fallback (for offline dev)
         if not success and target.Local and isfile and isfile(target.Local) then
             warn("[Mellow Hub] FlowAuth network loader failed, loading from local dev copy...")
             loadfile(target.Local)()
+            genv.MELLOW_HUB_LOADED = true
+            _G.MELLOW_HUB_LOADED = true
             return
         end
 
         if not success then
-            print("[Mellow Hub] Execution failed: " .. tostring(err))
+            warn("[Mellow Hub] Execution failed: " .. tostring(err))
             if isKeyError(err) then
                 InvalidateKey()
+                OpenKeySystem()
+            else
+                Notify("Mellow Hub", "Failed to start " .. target.Name .. ": " .. string.sub(tostring(err), 1, 90), 6)
             end
-            OpenKeySystem()
         else
-            getgenv().MELLOW_HUB_LOADED = true
+            genv.MELLOW_HUB_LOADED = true
             _G.MELLOW_HUB_LOADED = true
         end
     else
         -- Place not recognized: load project loader or notify
-        local success, err = pcall(function()
-            local s = game:HttpGet("https://flowauth.net/v1/loaders/" .. CONFIG.ProjectHash .. ".lua")
-            local fn, compileErr = loadstring(s)
-            if fn then
-                fn()
-            else
-                error(compileErr or "Failed to compile project loader")
-            end
-        end)
+        local success, err = pcall(RunFlowAuthLoader, "https://flowauth.net/v1/loaders/" .. CONFIG.ProjectHash .. ".lua")
         if not success then
             if isKeyError(err) then
                 InvalidateKey()
@@ -242,7 +285,7 @@ local function ExecuteScript()
                 Notify("Mellow Hub", "Game not supported yet! Join Discord to request games: dc.gg/getmellow", 6)
             end
         else
-            getgenv().MELLOW_HUB_LOADED = true
+            genv.MELLOW_HUB_LOADED = true
             _G.MELLOW_HUB_LOADED = true
         end
     end
