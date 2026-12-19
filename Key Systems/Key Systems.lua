@@ -30,7 +30,7 @@ local CONFIG = {
     DiscordUrl    = "https://dc.gg/getmellow",
     SavePath      = "MellowHub/Key.txt",
     SaveDir       = "MellowHub",
-    LoaderProject = "https://flowauth.net/v1/loaders/9bfa926772e8b1e2f31f67cd4dc4e7ab.lua",
+    LoaderProject = "https://flowauth.net/v1/loaders/Mellow-Hub.lua",
     MellowLogo    = "rbxassetid://96458918087663",
 }
 
@@ -65,6 +65,9 @@ local GameLoadersByPlace = {
     [137269396533485] = { Name = "Practical Basketball (Build Creator)",    Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
     [106120159518740] = { Name = "Practical Basketball (Learn PB)",         Loader = "https://flowauth.net/v1/loaders/b0ee1ec1e9df6c65abdedd1aadddabca.lua", Local = "Mellow Hub/Games/Practical Basketball/Script/Main Practical Basketball.lua" },
     [104067066727140] = { Name = "Vox Seas", Loader = "https://flowauth.net/v1/loaders/2fc5273ab6935565c4f573acbc8d23f5.lua", Local = "Mellow Hub/Games/Vox Seas/Script/Main Vox Seas.lua" },
+    [134649509355224] = { Name = "Snipe For Animals", Loader = "https://flowauth.net/v1/loaders/4b90917b2bbb55287985aa3bd70cce12.lua", Local = "Mellow Hub/Games/Snipe For Animals/Script/Main Snipe For Animals.lua" },
+    [129516203408961] = { Name = "Barber Empire", Loader = "https://flowauth.net/v1/loaders/820fbfff2ee4abfe2c215fdf6fef43a5.lua", Local = "Mellow Hub/Games/Barber Empire/Script/Main Barber Empire.lua" },
+    [127888232241302] = { Name = "Anime Pixel Legends", Loader = "https://flowauth.net/v1/loaders/fe646da55178067a33fa287b69f28ed4.lua", Local = "Mellow Hub/Games/Anime Pixel Legends/Script/Main Anime Pixel Legends.lua" },
 }
 
 local GameLoadersByUniverse = {
@@ -77,6 +80,9 @@ local GameLoadersByUniverse = {
     [7660436108]  = GameLoadersByPlace[107573139811370],  -- Anime Crusaders X
     [7529591378]  = GameLoadersByPlace[85576197307056],   -- Practical Basketball
     [7174773198]  = GameLoadersByPlace[104067066727140],  -- Vox Seas
+    [10776692342] = GameLoadersByPlace[134649509355224],  -- Snipe For Animals
+    [10773971368] = GameLoadersByPlace[129516203408961],  -- Barber Empire
+    [10774764208] = GameLoadersByPlace[127888232241302],  -- Anime Pixel Legends
 }
 
 local DetectedGame = GameLoadersByPlace[game.PlaceId] or GameLoadersByUniverse[game.GameId]
@@ -258,6 +264,43 @@ local function VerifyKeyWithFlowAuth(rawKey)
     end
 
     return false, FormatFlowAuthError(result), false
+end
+
+-- ── Keyless fast path ───────────────────────────────────────────────────────
+-- If this script is keyless on FlowAuth, start it without ever showing the GUI.
+-- Skipped when the Universal Loader already tried keyless (avoids a double run).
+local function TryKeylessLaunch()
+    if genv.MELLOW_HUB_LOADED or _G.MELLOW_HUB_LOADED then
+        return true
+    end
+    for _, url in ipairs({ DetectedGame and DetectedGame.Loader, CONFIG.LoaderProject }) do
+        if type(url) == "string" and #url > 0 then
+            local ok, err = pcall(function()
+                local fn, compileErr = loadstring(game:HttpGet(url))
+                if not fn then
+                    error(compileErr or "Failed to compile FlowAuth loader")
+                end
+                return fn()
+            end)
+            if ok then
+                genv.MELLOW_HUB_LOADED = true
+                _G.MELLOW_HUB_LOADED = true
+                return true
+            end
+            if IsFlowAuthKeyError(err) then
+                return false -- key really required: show the GUI
+            end
+        end
+    end
+    return false
+end
+
+local alreadyTriedKeyless = genv.__MELLOW_KEYLESS_TRIED
+genv.__MELLOW_KEYLESS_TRIED = nil
+local savedKey = SanitizeKey(genv.script_key or _G.script_key or genv.__MELLOW_ACTIVE_KEY or "")
+if not alreadyTriedKeyless and #savedKey < 8 and TryKeylessLaunch() then
+    print("[Mellow Hub] Keyless script, Key System skipped.")
+    return
 end
 
 -- ════════════════════════════════════════════════════════════════════════════
