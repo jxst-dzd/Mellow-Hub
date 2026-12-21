@@ -73,7 +73,7 @@ local GameLoadersByPlace = {
 
 local GameLoadersByUniverse = {
     [7074860883]  = GameLoadersByPlace[87039211657390],   -- Arise: Crossover
-    [6325997262]  = GameLoadersByPlace[131716211654599],  -- Fisch
+    [5750914919]  = GameLoadersByPlace[131716211654599],  -- Fisch
     [6463935272]  = GameLoadersByPlace[111475355188494],  -- Murder Arena
     [10769671316] = GameLoadersByPlace[77900175935766],   -- Survive Your Ideas
     [10766972131] = GameLoadersByPlace[120219252362013],  -- Throw Food for Animals
