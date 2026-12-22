@@ -7,7 +7,7 @@
     FlowAuth Load : https://flowauth.net/v1/loaders/Mellow-Hub.lua
     Official Site : https://mellow-hub-official.vercel.app
     Discord       : https://dc.gg/getmellow
-    Supported     : Anime Crusaders X, Anime Adventures, Arise Crossover, Break and Steal an Egg, Fisch, Murder Arena, Practical Basketball, Survive Your Ideas, Vox Seas, Throw Food for Animals, Snipe For Animals, Barber Empire, Anime Pixel Legends, Chop a Tree and Grow an Egg
+    Supported     : Anime Crusaders X, Anime Adventures, Arise Crossover, Break and Steal an Egg, Fisch, Murder Arena, Practical Basketball, Survive Your Ideas, Vox Seas, Throw Food for Animals, Snipe For Animals, Barber Empire, Anime Pixel Legends, Chop a Tree and Grow an Egg, Shinobi Origins, Road to Area 51
     ════════════════════════════════════════════════════════════════════════════
 --]]
 
@@ -192,6 +192,9 @@ local GameLoadersByPlace = {
     [129516203408961] = { Name = "Barber Empire", Loader = "https://flowauth.net/v1/loaders/820fbfff2ee4abfe2c215fdf6fef43a5.lua", Local = "Mellow Hub/Games/Barber Empire/Script/Main Barber Empire.lua" },
     [86473586185495] = { Name = "Chop a Tree and Grow an Egg", Loader = "https://flowauth.net/v1/loaders/36073ecd0ba9a90d845407f6be0068bf.lua", Local = "Mellow Hub/Games/Chop a Tree and Grow an Egg/Script/Main Chop a Tree and Grow an Egg.lua" },
     [127888232241302] = { Name = "Anime Pixel Legends", Loader = "https://flowauth.net/v1/loaders/fe646da55178067a33fa287b69f28ed4.lua", Local = "Mellow Hub/Games/Anime Pixel Legends/Script/Main Anime Pixel Legends.lua" },
+    [115862955981341] = { Name = "Road to Area 51", Loader = "https://flowauth.net/v1/loaders/199eef9f31fb5dc5539d18552b75723d.lua", Local = "Mellow Hub/Games/Road to Area 51/Script/Main Road to Area 51.lua" },
+    [134359460940511] = { Name = "Shinobi Origins", Loader = "https://flowauth.net/v1/loaders/b8ceee401403cda196cfdcb903190834.lua", Local = "Mellow Hub/Games/Shinobi Origins/Script/Main Shinobi Origins.lua" },
+    [90835372604018] = { Name = "Shinobi Origins (Sand Village)", Loader = "https://flowauth.net/v1/loaders/b8ceee401403cda196cfdcb903190834.lua", Local = "Mellow Hub/Games/Shinobi Origins/Script/Main Shinobi Origins.lua" },
 }
 
 local GameLoadersByUniverse = {
@@ -208,6 +211,8 @@ local GameLoadersByUniverse = {
     [10773971368] = GameLoadersByPlace[129516203408961],  -- Barber Empire
     [10774649708] = GameLoadersByPlace[86473586185495],  -- Chop a Tree and Grow an Egg
     [10774764208] = GameLoadersByPlace[127888232241302],  -- Anime Pixel Legends
+    [10776816185] = GameLoadersByPlace[115862955981341],  -- Road to Area 51
+    [10773435967] = GameLoadersByPlace[134359460940511],  -- Shinobi Origins
 }
 
 local target = GameLoadersByPlace[placeId] or GameLoadersByUniverse[gameId]
