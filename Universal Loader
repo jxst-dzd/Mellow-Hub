@@ -7,7 +7,7 @@
     FlowAuth Load : https://flowauth.net/v1/loaders/Mellow-Hub.lua
     Official Site : https://mellow-hub-official.vercel.app
     Discord       : https://dc.gg/getmellow
-    Supported     : Anime Crusaders X, Anime Adventures, Arise Crossover, Break and Steal an Egg, Fisch, Murder Arena, Practical Basketball, Survive Your Ideas, Vox Seas, Throw Food for Animals, Snipe For Animals, Barber Empire, Anime Pixel Legends, Chop a Tree and Grow an Egg, Shinobi Origins, Road to Area 51
+    Supported     : Anime Crusaders X, Anime Adventures, Arise Crossover, Blox Fruits, Break and Steal an Egg, Fisch, Murder Arena, Practical Basketball, Survive Your Ideas, Vox Seas, Throw Food for Animals, Snipe For Animals, Barber Empire, Anime Pixel Legends, Chop a Tree and Grow an Egg, Shinobi Origins, Road to Area 51
     ════════════════════════════════════════════════════════════════════════════
 --]]
 
@@ -33,7 +33,8 @@ local CONFIG = {
     KeySystemRaw    = "https://mellow-hub-official.vercel.app/keysystem.lua",
     KeySystemGit    = "https://raw.githubusercontent.com/jxst-dzd/Mellow-Hub/main/Key%20Systems/Key%20Systems.lua",
     KeySystemGitAlt = "https://raw.githubusercontent.com/jxst-dzd/Mellow-Hub/refs/heads/main/Key%20Systems/Key%20Systems.lua",
-    IconAssetId     = "rbxassetid://96458918087663"
+    IconAssetId     = "rbxassetid://96458918087663",
+    ScriptSelectWait = 3
 }
 
 local function SanitizeKey(raw)
@@ -644,6 +645,567 @@ do
 end
 -- @@LOADING_END
 
+-- =====================================================================
+-- SCRIPT SELECTOR (games with selectable scripts, starting with Blox Fruits)
+-- Shown before the loader starts. The chosen script loads after 3 seconds,
+-- so the selection can still be changed or unselected. Auto Save Selected
+-- Script remembers the choice in MellowHub/<Game>/ScriptSelector.json.
+-- =====================================================================
+local ScriptSelector = {}
+
+function ScriptSelector.Paths(gameName)
+    local safe = string.gsub(tostring(gameName or "Game"), "[^%w]", "")
+    if #safe == 0 then safe = "Game" end
+    local folder = "MellowHub/" .. safe
+    return folder, folder .. "/ScriptSelector.json"
+end
+
+function ScriptSelector.Find(scripts, id)
+    if type(id) ~= "string" or #id == 0 then return nil end
+    for _, script in ipairs(scripts) do
+        if script.Id == id then return script end
+    end
+    return nil
+end
+
+function ScriptSelector.Read(folder, file, scripts)
+    local first = scripts[1]
+    local prefs = { Selected = first and first.Id or nil, AutoSave = true }
+    if isfile and readfile and isfile(file) then
+        local ok, data = pcall(function()
+            local raw = readfile(file)
+            if type(raw) ~= "string" or #raw == 0 then return nil end
+            return game:GetService("HttpService"):JSONDecode(raw)
+        end)
+        if ok and type(data) == "table" then
+            if type(data.AutoSave) == "boolean" then prefs.AutoSave = data.AutoSave end
+            if data.Selected == false or data.Selected == "" then
+                prefs.Selected = nil
+            elseif type(data.Selected) == "string" then
+                prefs.Selected = data.Selected
+            end
+        end
+    end
+    if prefs.Selected ~= nil and not ScriptSelector.Find(scripts, prefs.Selected) then
+        -- the saved script no longer exists: fall back to the first script
+        prefs.Selected = first and first.Id or nil
+    end
+    return prefs
+end
+
+function ScriptSelector.Write(folder, file, selectedId, autoSave)
+    if not (writefile and makefolder and isfolder) then return false end
+    return (pcall(function()
+        local path = ""
+        for part in string.gmatch(folder, "[^/]+") do
+            path = (path == "") and part or (path .. "/" .. part)
+            if not isfolder(path) then makefolder(path) end
+        end
+        writefile(file, game:GetService("HttpService"):JSONEncode({
+            Selected = selectedId or "",
+            AutoSave = autoSave and true or false,
+        }))
+    end))
+end
+
+local function ShowScriptSelector(gameName, scripts)
+    if type(scripts) ~= "table" or #scripts == 0 then return scripts and scripts[1] or nil end
+
+    local RunService = game:GetService("RunService")
+    local CoreGuiSvc = game:GetService("CoreGui")
+    local folder, file = ScriptSelector.Paths(gameName)
+    local prefs = ScriptSelector.Read(folder, file, scripts)
+    local selectedScript = ScriptSelector.Find(scripts, prefs.Selected)
+    local selectedId = selectedScript and selectedScript.Id or nil
+    local savedId = selectedId
+    local autoSave = prefs.AutoSave
+    local waitTime = tonumber(CONFIG.ScriptSelectWait) or 3
+    local countdown = selectedScript and waitTime or 0
+    local result, finished, cancelled, loopOk, loopErr = nil, false, false, true, nil
+    local token = {}
+    genv.__MELLOW_SCRIPT_SELECTOR_TOKEN = token
+    pcall(function()
+        local old = genv.MellowScriptSelectorGui
+        if typeof(old) == "Instance" then old:Destroy() end
+    end)
+
+    local THEME = {
+        Shade = Color3.fromRGB(4, 9, 14),
+        Panel = Color3.fromRGB(10, 22, 32),
+        Card = Color3.fromRGB(13, 29, 41),
+        CardOn = Color3.fromRGB(18, 43, 59),
+        CardHover = Color3.fromRGB(19, 39, 54),
+        Track = Color3.fromRGB(20, 36, 48),
+        Cyan = Color3.fromRGB(56, 189, 248),
+        Ice = Color3.fromRGB(205, 235, 245),
+        White = Color3.fromRGB(255, 255, 255),
+        Sub = Color3.fromRGB(165, 198, 216),
+    }
+    local FONT_TITLE = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+    local FONT_MED = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+    local FONT_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
+
+    local function n(class, props, kids)
+        local o = Instance.new(class)
+        for k, v in pairs(props) do
+            if k ~= "Parent" then o[k] = v end
+        end
+        for _, c in ipairs(kids or {}) do c.Parent = o end
+        if props.Parent then o.Parent = props.Parent end
+        return o
+    end
+
+    local gui = n("ScreenGui", {
+        Name = "MellowScriptSelector",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 2147482000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
+    genv.MellowScriptSelectorGui = gui
+    local mounted = false
+    pcall(function()
+        local hui = gethui and gethui()
+        if typeof(hui) == "Instance" then
+            gui.Parent = hui
+            mounted = gui.Parent ~= nil
+        end
+    end)
+    if not mounted then
+        pcall(function()
+            if syn and syn.protect_gui then syn.protect_gui(gui) end
+            gui.Parent = CoreGuiSvc
+            mounted = gui.Parent ~= nil
+        end)
+    end
+    if not mounted then
+        gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    local function circle(size, color, transparency, parent)
+        return n("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(size, size),
+            BackgroundColor3 = color,
+            BackgroundTransparency = transparency or 0,
+            BorderSizePixel = 0,
+            Parent = parent,
+        }, {
+            n("UICorner", { CornerRadius = UDim.new(1, 0) }),
+        })
+    end
+
+    n("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = THEME.Shade,
+        BackgroundTransparency = 0.15,
+        BorderSizePixel = 0,
+        ZIndex = 1,
+        Parent = gui,
+    }, {
+        n("UIGradient", {
+            Rotation = 90,
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(6, 14, 21)),
+                ColorSequenceKeypoint.new(0.55, Color3.fromRGB(8, 24, 36)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 9, 14)),
+            }),
+        }),
+    })
+
+    local panel = n("Frame", {
+        Name = "Panel",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.new(0, 520, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = THEME.Panel,
+        BackgroundTransparency = 0.02,
+        BorderSizePixel = 0,
+        ZIndex = 3,
+        Parent = gui,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(0, 18) }),
+        n("UIStroke", { Color = Color3.fromRGB(75, 140, 175), Transparency = 0.62, Thickness = 1.4 }),
+        n("UIPadding", {
+            PaddingTop = UDim.new(0, 20), PaddingBottom = UDim.new(0, 20),
+            PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 20),
+        }),
+        n("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 14) }),
+    })
+    local panelScale = n("UIScale", { Parent = panel })
+
+    local header = n("Frame", {
+        LayoutOrder = 1,
+        Size = UDim2.new(1, 0, 0, 42),
+        BackgroundTransparency = 1,
+        Parent = panel,
+    })
+    n("ImageLabel", {
+        Position = UDim2.fromOffset(0, 2), Size = UDim2.fromOffset(38, 38),
+        BackgroundTransparency = 1, Image = CONFIG.IconAssetId,
+        ScaleType = Enum.ScaleType.Fit, Parent = header,
+    })
+    n("TextLabel", {
+        Position = UDim2.fromOffset(48, 1), Size = UDim2.new(1, -130, 0, 20),
+        BackgroundTransparency = 1, Text = "MELLOW HUB", TextSize = 14, FontFace = FONT_BOLD,
+        TextColor3 = THEME.Ice, TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
+    })
+    n("TextLabel", {
+        Position = UDim2.fromOffset(48, 20), Size = UDim2.new(1, -130, 0, 18),
+        BackgroundTransparency = 1, Text = string.upper(gameName or "Game") .. "  |  SCRIPT SELECTOR",
+        TextSize = 11, FontFace = FONT_MED, TextColor3 = THEME.Cyan,
+        TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = header,
+    })
+    local closeBtn = n("TextButton", {
+        Name = "Close",
+        Text = "X",
+        TextSize = 14,
+        FontFace = FONT_BOLD,
+        TextColor3 = THEME.Sub,
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, 0, 0.5, 0),
+        Size = UDim2.fromOffset(34, 34),
+        BackgroundColor3 = THEME.Card,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Parent = header,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(0, 10) }),
+        n("UIStroke", { Color = Color3.fromRGB(58, 107, 132), Transparency = 0.55, Thickness = 1 }),
+    })
+
+    local titleBox = n("Frame", {
+        LayoutOrder = 2,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Parent = panel,
+    }, {
+        n("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }),
+    })
+    n("TextLabel", {
+        LayoutOrder = 1,
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundTransparency = 1,
+        Text = "Select Script",
+        TextSize = 25,
+        FontFace = FONT_TITLE,
+        TextColor3 = THEME.White,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = titleBox,
+    }, {
+        n("UIGradient", { Color = ColorSequence.new(THEME.White, THEME.Ice) }),
+    })
+    n("TextLabel", {
+        LayoutOrder = 2,
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Text = "Tap a script to choose it, tap it again to unselect. Loading starts " .. waitTime .. " seconds after you choose.",
+        TextSize = 13,
+        FontFace = FONT_MED,
+        TextColor3 = THEME.Sub,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+        Parent = titleBox,
+    })
+
+    local visibleRows = math.min(#scripts, 3)
+    local listHeight = visibleRows * 78 + math.max(0, visibleRows - 1) * 10
+    local list = n("ScrollingFrame", {
+        Name = "Scripts",
+        LayoutOrder = 3,
+        Size = UDim2.new(1, 0, 0, listHeight),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = THEME.Cyan,
+        ScrollBarImageTransparency = 0.25,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ElasticBehavior = Enum.ElasticBehavior.Never,
+        Parent = panel,
+    }, {
+        n("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
+    })
+
+    local function applyCardLook(info)
+        local on = info.Selected
+        info.Card.BackgroundColor3 = on and THEME.CardOn or (info.Hovered and THEME.CardHover or THEME.Card)
+        info.Card.BackgroundTransparency = on and 0 or (info.Hovered and 0.08 or 0.16)
+        info.Stroke.Color = on and THEME.Cyan or (info.Hovered and Color3.fromRGB(72, 130, 160) or Color3.fromRGB(52, 90, 112))
+        info.Stroke.Transparency = on and 0.12 or (info.Hovered and 0.35 or 0.6)
+        info.Stroke.Thickness = on and 1.7 or 1
+        info.Ring.BackgroundColor3 = on and THEME.Cyan or THEME.Panel
+        info.Ring.BackgroundTransparency = on and 0.86 or 0.05
+        info.RingStroke.Color = on and THEME.Cyan or Color3.fromRGB(78, 120, 145)
+        info.RingStroke.Transparency = on and 0 or 0.4
+        info.Dot.Visible = on
+        info.Name.TextColor3 = on and THEME.White or THEME.Ice
+        info.Desc.TextColor3 = on and THEME.Ice or THEME.Sub
+    end
+
+    local refresh, chooseScript
+    local cards = {}
+    for index, script in ipairs(scripts) do
+        local card = n("TextButton", {
+            Name = "Script_" .. tostring(index),
+            LayoutOrder = index,
+            Size = UDim2.new(1, -7, 0, 78),
+            BackgroundColor3 = THEME.Card,
+            BorderSizePixel = 0,
+            AutoButtonColor = false,
+            Text = "",
+            Parent = list,
+        }, {
+            n("UICorner", { CornerRadius = UDim.new(0, 14) }),
+        })
+        local stroke = n("UIStroke", { Color = Color3.fromRGB(52, 90, 112), Transparency = 0.55, Thickness = 1, Parent = card })
+        local ring = n("Frame", {
+            Position = UDim2.fromOffset(16, 23),
+            Size = UDim2.fromOffset(32, 32),
+            BackgroundColor3 = THEME.Panel,
+            BorderSizePixel = 0,
+            Parent = card,
+        }, {
+            n("UICorner", { CornerRadius = UDim.new(1, 0) }),
+        })
+        local ringStroke = n("UIStroke", { Color = Color3.fromRGB(78, 120, 145), Transparency = 0.35, Thickness = 1.4, Parent = ring })
+        local dot = circle(14, THEME.Cyan, 0, ring)
+        dot.Visible = false
+        local nameLabel = n("TextLabel", {
+            Position = UDim2.fromOffset(62, 13), Size = UDim2.new(1, -78, 0, 22),
+            BackgroundTransparency = 1, Text = script.Name, TextSize = 17, FontFace = FONT_BOLD,
+            TextColor3 = THEME.White, TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+        })
+        local descLabel = n("TextLabel", {
+            Position = UDim2.fromOffset(62, 37), Size = UDim2.new(1, -78, 0, 32),
+            BackgroundTransparency = 1, Text = script.Description or "Mellow Hub script",
+            TextSize = 12, FontFace = FONT_MED, TextColor3 = THEME.Sub,
+            TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+            TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+        })
+        local info = {
+            Script = script, Card = card, Stroke = stroke, Ring = ring, RingStroke = ringStroke,
+            Dot = dot, Name = nameLabel, Desc = descLabel, Selected = false, Hovered = false,
+        }
+        cards[index] = info
+        card.MouseEnter:Connect(function()
+            info.Hovered = true
+            applyCardLook(info)
+        end)
+        card.MouseLeave:Connect(function()
+            info.Hovered = false
+            applyCardLook(info)
+        end)
+        card.Activated:Connect(function()
+            if not finished then chooseScript(script) end
+        end)
+    end
+
+    local autoRow = n("TextButton", {
+        Name = "AutoSave",
+        LayoutOrder = 4,
+        Size = UDim2.new(1, 0, 0, 54),
+        BackgroundColor3 = THEME.Card,
+        BackgroundTransparency = 0.12,
+        BorderSizePixel = 0,
+        AutoButtonColor = false,
+        Text = "",
+        Parent = panel,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(0, 14) }),
+        n("UIStroke", { Color = Color3.fromRGB(52, 90, 112), Transparency = 0.55, Thickness = 1 }),
+    })
+    n("TextLabel", {
+        Position = UDim2.fromOffset(16, 8), Size = UDim2.new(1, -112, 0, 20),
+        BackgroundTransparency = 1, Text = "Auto Save Selected Script", TextSize = 14, FontFace = FONT_BOLD,
+        TextColor3 = THEME.White, TextXAlignment = Enum.TextXAlignment.Left, Parent = autoRow,
+    })
+    local autoSub = n("TextLabel", {
+        Position = UDim2.fromOffset(16, 28), Size = UDim2.new(1, -112, 0, 17),
+        BackgroundTransparency = 1, Text = "", TextSize = 11.5, FontFace = FONT_MED,
+        TextColor3 = THEME.Sub, TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, Parent = autoRow,
+    })
+    local toggle = n("Frame", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -14, 0.5, 0),
+        Size = UDim2.fromOffset(66, 30),
+        BackgroundColor3 = THEME.Track,
+        BorderSizePixel = 0,
+        Parent = autoRow,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(1, 0) }),
+    })
+    local toggleStroke = n("UIStroke", { Color = Color3.fromRGB(78, 120, 145), Transparency = 0.5, Thickness = 1, Parent = toggle })
+    local toggleLabel = n("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "ON",
+        TextSize = 12,
+        FontFace = FONT_BOLD,
+        TextColor3 = THEME.Panel,
+        Parent = toggle,
+    })
+
+    local statusLabel = n("TextLabel", {
+        LayoutOrder = 5,
+        Size = UDim2.new(1, 0, 0, 20),
+        BackgroundTransparency = 1,
+        Text = "",
+        TextSize = 13,
+        FontFace = FONT_MED,
+        TextColor3 = THEME.Sub,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        Parent = panel,
+    })
+    local barTrack = n("Frame", {
+        LayoutOrder = 6,
+        Size = UDim2.new(1, 0, 0, 5),
+        BackgroundColor3 = THEME.Track,
+        BackgroundTransparency = 0.15,
+        BorderSizePixel = 0,
+        Parent = panel,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(1, 0) }),
+    })
+    local barFill = n("Frame", {
+        Size = UDim2.fromScale(0, 1),
+        BackgroundColor3 = THEME.White,
+        BorderSizePixel = 0,
+        Parent = barTrack,
+    }, {
+        n("UICorner", { CornerRadius = UDim.new(1, 0) }),
+        n("UIGradient", { Color = ColorSequence.new(THEME.Ice, THEME.Cyan) }),
+    })
+
+    local function applyAutoSaveLook()
+        if autoSave then
+            toggle.BackgroundColor3 = THEME.Cyan
+            toggle.BackgroundTransparency = 0.1
+            toggleStroke.Color = THEME.Cyan
+            toggleStroke.Transparency = 0.4
+            toggleLabel.Text = "ON"
+            toggleLabel.TextColor3 = THEME.Panel
+            autoSub.Text = "Choices are saved automatically for next time"
+        else
+            toggle.BackgroundColor3 = THEME.Track
+            toggle.BackgroundTransparency = 0.05
+            toggleStroke.Color = Color3.fromRGB(78, 120, 145)
+            toggleStroke.Transparency = 0.5
+            toggleLabel.Text = "OFF"
+            toggleLabel.TextColor3 = THEME.Sub
+            autoSub.Text = "Selection is not saved unless you turn this on"
+        end
+    end
+
+    local function updateStatus()
+        if selectedScript then
+            local secs = math.max(1, math.ceil(countdown))
+            statusLabel.Text = "Loading " .. selectedScript.Name .. " in " .. secs .. "s"
+            statusLabel.TextColor3 = THEME.Ice
+            barFill.Size = UDim2.fromScale(math.clamp(1 - countdown / waitTime, 0, 1), 1)
+        else
+            statusLabel.Text = "No script selected - tap a script to load it."
+            statusLabel.TextColor3 = THEME.Sub
+            barFill.Size = UDim2.fromScale(0, 1)
+        end
+    end
+
+    local function persist(saveSelection)
+        if saveSelection then savedId = selectedId end
+        ScriptSelector.Write(folder, file, savedId, autoSave)
+    end
+
+    refresh = function()
+        for _, info in ipairs(cards) do
+            info.Selected = selectedScript ~= nil and info.Script == selectedScript
+            applyCardLook(info)
+        end
+        applyAutoSaveLook()
+        updateStatus()
+    end
+
+    chooseScript = function(script)
+        if selectedScript == script then
+            selectedScript, selectedId, countdown = nil, nil, 0
+        else
+            selectedScript, selectedId, countdown = script, script.Id, waitTime
+        end
+        if autoSave then persist(true) end
+        refresh()
+    end
+
+    autoRow.Activated:Connect(function()
+        if finished then return end
+        autoSave = not autoSave
+        if autoSave then
+            persist(true) -- turning Auto Save on saves the current selection
+        else
+            persist(false) -- keeps the last saved selection untouched
+        end
+        refresh()
+    end)
+    closeBtn.Activated:Connect(function()
+        if finished then return end
+        cancelled, finished = true, true
+    end)
+    closeBtn.MouseEnter:Connect(function() closeBtn.TextColor3 = THEME.White end)
+    closeBtn.MouseLeave:Connect(function() closeBtn.TextColor3 = THEME.Sub end)
+
+    local camera = workspace.CurrentCamera
+    local referenceHeight = 300 + listHeight
+    local function fit()
+        local viewport = camera and camera.ViewportSize or Vector2.new(1280, 720)
+        local scale = math.min(viewport.X * 0.92 / 520, viewport.Y * 0.86 / referenceHeight)
+        panelScale.Scale = math.clamp(scale, 0.42, 1.0)
+    end
+    fit()
+    local fitConn
+    if camera then
+        pcall(function()
+            fitConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+        end)
+    end
+
+    refresh()
+    loopOk, loopErr = pcall(function()
+        while not finished do
+            local dt = RunService.Heartbeat:Wait()
+            if genv.__MELLOW_SCRIPT_SELECTOR_TOKEN ~= token then
+                cancelled, finished = true, true
+                break
+            end
+            if finished then break end
+            if selectedScript then
+                countdown = countdown - dt
+                if countdown <= 0 then
+                    countdown = 0
+                    result, finished = selectedScript, true
+                    break
+                end
+            end
+            updateStatus()
+        end
+    end)
+
+    if fitConn then pcall(function() fitConn:Disconnect() end) end
+    pcall(function()
+        if genv.MellowScriptSelectorGui == gui then genv.MellowScriptSelectorGui = nil end
+        if genv.__MELLOW_SCRIPT_SELECTOR_TOKEN == token then genv.__MELLOW_SCRIPT_SELECTOR_TOKEN = nil end
+        gui:Destroy()
+    end)
+    if not loopOk then error(loopErr) end
+    if cancelled then return nil, "cancelled" end
+    return result
+end
+
 -- Open Key System UI cleanly without crashing
 local function OpenKeySystem()
     print("[Mellow Hub] Opening Key System UI...")
@@ -738,7 +1300,32 @@ end
 local placeId = game.PlaceId
 local gameId = game.GameId
 
+-- Blox Fruits scripts offered by the selector. Add more entries here; the
+-- UI lists them in this order and Auto Save remembers the chosen Id.
+local BloxFruitsScripts = {
+    {
+        Id          = "Kaitun 1-Max",
+        Name        = "Kaitun 1-Max",
+        Description = "Auto level 1 to max: quests, raids, fruits, fighting styles and events.",
+        Loader      = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua",
+        Local       = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua",
+    },
+}
+
+local BloxFruits = {
+    Name    = "Blox Fruits",
+    Loader  = BloxFruitsScripts[1].Loader,
+    Local   = BloxFruitsScripts[1].Local,
+    Scripts = BloxFruitsScripts,
+}
+
 local GameLoadersByPlace = {
+    [2753915549]      = BloxFruits, -- Blox Fruits (Sea 1)
+    [85211729168715]  = BloxFruits, -- Blox Fruits (Sea 1 - Flagged)
+    [4442272183]      = BloxFruits, -- Blox Fruits (Sea 2)
+    [79091703265657]  = BloxFruits, -- Blox Fruits (Sea 2 - Flagged)
+    [7449423635]      = BloxFruits, -- Blox Fruits (Sea 3)
+    [100117331123089] = BloxFruits, -- Blox Fruits (Sea 3 - Flagged)
     [87039211657390]  = { Name = "Arise: Crossover", Loader = "https://flowauth.net/v1/loaders/8ca841c1157f170b84ef0567d3579b05.lua", Local = "Mellow Hub/Games/Arise Crossover/Script/Main Arise Crossover.lua" },
     [131716211654599] = { Name = "Fisch", Loader = "https://flowauth.net/v1/loaders/fa5ee95712f7a820e8041dde2fe9906a.lua", Local = "Mellow Hub/Games/Fisch/Script/Main Fisch.lua" },
     [16732694052]     = { Name = "Fisch (Legacy)", Loader = "https://flowauth.net/v1/loaders/fa5ee95712f7a820e8041dde2fe9906a.lua" },
@@ -778,6 +1365,7 @@ local GameLoadersByPlace = {
 }
 
 local GameLoadersByUniverse = {
+    [994732206]   = BloxFruits,                           -- Blox Fruits
     [7074860883]  = GameLoadersByPlace[87039211657390],   -- Arise Crossover
     [5750914919]  = GameLoadersByPlace[131716211654599],  -- Fisch
     [6463935272]  = GameLoadersByPlace[111475355188494],  -- Murder Arena
@@ -846,7 +1434,26 @@ local function RunFlowAuthLoader(url, label)
 end
 
 local function ExecuteScript()
-    pcall(Loading.Show, displayName, target and displayName or "Universal")
+    -- Blox Fruits and any game with a script list: choose (or unselect) before loading
+    local selectedScript = nil
+    if target and type(target.Scripts) == "table" and #target.Scripts > 0 then
+        local ok, choice = pcall(ShowScriptSelector, string.gsub(target.Name, "%s*%b()", ""), target.Scripts)
+        if not ok then
+            warn("[Mellow Hub] Script selector failed: " .. tostring(choice) .. " - using the first script")
+            choice = target.Scripts[1]
+        end
+        if not choice then
+            print("[Mellow Hub] Script selection closed. Nothing loaded.")
+            return
+        end
+        selectedScript = choice
+    end
+    local loadUrl = (selectedScript and selectedScript.Loader) or (target and target.Loader)
+    local localPath = (selectedScript and selectedScript.Local) or (target and target.Local)
+    local scriptTitle = (selectedScript and selectedScript.Name) or displayName
+    local loadingPill = target and (displayName .. (selectedScript and ("  |  " .. selectedScript.Name) or "")) or "Universal"
+
+    pcall(Loading.Show, displayName, loadingPill)
     Loading.Set(0.1, hasKey and "Saved key found" or "No saved key, trying keyless...")
     Loading.Breathe(3) -- let the screen fade in before the heavy work starts
     Loading.Preflight()
@@ -854,8 +1461,8 @@ local function ExecuteScript()
     if target then
         -- 1. Game FlowAuth Protected Loader
         local success, err = false, "No dedicated loader URL"
-        if type(target.Loader) == "string" and #target.Loader > 0 then
-            success, err = pcall(RunFlowAuthLoader, target.Loader)
+        if type(loadUrl) == "string" and #loadUrl > 0 then
+            success, err = pcall(RunFlowAuthLoader, loadUrl)
         end
 
         -- 2. Project FlowAuth Loader fallback
@@ -873,10 +1480,10 @@ local function ExecuteScript()
         end
 
         -- 3. Local Script Fallback (for offline dev)
-        if not success and target.Local and isfile and isfile(target.Local) then
+        if not success and localPath and isfile and isfile(localPath) then
             warn("[Mellow Hub] FlowAuth network loader failed, loading from local dev copy...")
             Loading.Set(0.6, "Loading local copy...")
-            local okLocal, errLocal = pcall(function() loadfile(target.Local)() end)
+            local okLocal, errLocal = pcall(function() loadfile(localPath)() end)
             if okLocal then Loading.Returned() else Loading.Finish(false, "Local copy failed") end
             if not okLocal then error(errLocal) end
             genv.MELLOW_HUB_LOADED = true
@@ -891,8 +1498,8 @@ local function ExecuteScript()
                 InvalidateKey()
                 OpenKeySystem()
             else
-                Loading.Finish(false, "Failed to start " .. displayName)
-                Notify("Mellow Hub", "Failed to start " .. target.Name .. ": " .. string.sub(tostring(err), 1, 90), 6)
+                Loading.Finish(false, "Failed to start " .. scriptTitle)
+                Notify("Mellow Hub", "Failed to start " .. scriptTitle .. ": " .. string.sub(tostring(err), 1, 90), 6)
             end
         else
             Loading.Returned() -- finishes once the hub window stops building
