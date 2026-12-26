@@ -36,6 +36,12 @@ local CONFIG = {
 
 -- Complete Game Loader Registry (28 Place IDs + 8 Universe IDs)
 local GameLoadersByPlace = {
+    [2753915549]      = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
+    [85211729168715]  = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
+    [4442272183]      = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
+    [79091703265657]  = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
+    [7449423635]      = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
+    [100117331123089] = { Name = "Blox Fruits", Loader = "https://flowauth.net/v1/loaders/600437bed3ba389c5af074768ce19562.lua", Local = "Mellow Hub/Games/Blox Fruits/Script/Kaitun 1-Max Blox Fruits.lua" },
     [87039211657390]  = { Name = "Arise: Crossover",                        Loader = "https://flowauth.net/v1/loaders/8ca841c1157f170b84ef0567d3579b05.lua", Local = "Mellow Hub/Games/Arise Crossover/Script/Main Arise Crossover.lua" },
     [131716211654599] = { Name = "Fisch",                                   Loader = "https://flowauth.net/v1/loaders/fa5ee95712f7a820e8041dde2fe9906a.lua", Local = "Mellow Hub/Games/Fisch/Script/Main Fisch.lua" },
     [16732694052]     = { Name = "Fisch",                                   Loader = "https://flowauth.net/v1/loaders/fa5ee95712f7a820e8041dde2fe9906a.lua", Local = "Mellow Hub/Games/Fisch/Script/Main Fisch.lua" },
@@ -75,6 +81,7 @@ local GameLoadersByPlace = {
 }
 
 local GameLoadersByUniverse = {
+    [994732206]   = GameLoadersByPlace[2753915549],      -- Blox Fruits
     [7074860883]  = GameLoadersByPlace[87039211657390],   -- Arise: Crossover
     [5750914919]  = GameLoadersByPlace[131716211654599],  -- Fisch
     [6463935272]  = GameLoadersByPlace[111475355188494],  -- Murder Arena
